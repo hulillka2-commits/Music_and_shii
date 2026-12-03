@@ -5,75 +5,13 @@ import numpy as np
 import sounddevice as sd
 import keyboard as kb
 import time as t
+import config as cfg
+
+import cycles as cc
 
 from matplotlib import pyplot as plt #FOR LOGSHII
 
 
-
-# MIDI: (Do: n= 60) f = 440 * 2 **((n - 69) / 12)
-
-def MIDI_(n):
-    return (440 * 2 **((n - 69) / 12))
-
-notes = {
-    'Do': MIDI_(60),
-    'Do_dies': MIDI_(61),
-    'Re': MIDI_(62),
-    'Re_dies': MIDI_(63),
-    'Me': MIDI_(64),
-    'Fa': MIDI_(65),
-    'So_bimole': MIDI_(66),
-    'So': MIDI_(67),
-    'La_bimole': MIDI_(68),
-    'La': MIDI_(69),
-    'La_dies': MIDI_(70),
-    'Si': MIDI_(71),
-}
-
-note_pad = {
-    'a': notes['Do'],
-    's': notes['Re'],
-    'd': notes['Me'],
-    'f': notes['Fa'],
-    'g': notes['So'],
-    'h': notes['La'],
-    'j': notes['Si'],
-    'w': notes['Do_dies'],
-    'e': notes['Re_dies'],
-    't': notes['So_bimole'],
-    'y': notes['La_bimole'],
-    'u': notes['La_dies'],
-}
-
-# calm and sustain phases dgaf about time or vector (consts)
-
-adsr_phases_params = {
-    'calm': {
-        'aim': 0,
-        'time': 1,
-        'vector': 1,
-            },
-    'attack': {
-        'aim': 1,
-        'time': 0.05,
-        'vector': 1,
-            },
-    'decay': {
-        'aim': 0.3,
-        'time': 0.05,
-        'vector': -1,
-            },
-    'sustain': {
-        'aim': 0.3,
-        'time': 1,
-        'vector': 1,
-            },
-    'release': {
-        'aim': 0,
-        'time': 0.7,
-        'vector': -1,
-            },
-    }
 
 #ALL THE LOGIC AND FUNCS
 class Note:
@@ -99,40 +37,40 @@ class Note:
 note_track = {
     'a': 
         Note( 
-              note_pad['a']),
+              cfg.note_pad['a']),
     's': 
         Note(
-              note_pad['s']),
+              cfg.note_pad['s']),
     'd': 
         Note( 
-              note_pad['d']),
+              cfg.note_pad['d']),
     'f': 
         Note( 
-              note_pad['f']),
+              cfg.note_pad['f']),
     'g': 
         Note( 
-              note_pad['g']),
+              cfg.note_pad['g']),
     'h': 
         Note( 
-              note_pad['h']),
+              cfg.note_pad['h']),
     'j': 
         Note( 
-              note_pad['j']),
+              cfg.note_pad['j']),
     'w': 
         Note( 
-              note_pad['w']),
+              cfg.note_pad['w']),
     'e': 
         Note( 
-              note_pad['e']),
+              cfg.note_pad['e']),
     't': 
         Note( 
-              note_pad['t']),
+              cfg.note_pad['t']),
     'y': 
         Note( 
-              note_pad['y']),
+              cfg.note_pad['y']),
     'u': 
         Note( 
-              note_pad['u']),
+              cfg.note_pad['u']),
 }
 
 tracks = set(
@@ -147,14 +85,13 @@ class Synthesizer():
         dB_step,
         sample_rate,
         adsr_phases,
+        
         lpf,
         d_lfo,
         f_lfo,
         drive,
-        delay_echo,
-        delay_volume,
-        delay_feedback,
-        delay_max,
+        
+        # delay_params,
         ):
 
         self.amp = amp
@@ -166,9 +103,8 @@ class Synthesizer():
         self.wave = 0
         self.adsr_phases = adsr_phases
         self.Play = 1
-        self.mode = 0
         
-        self.ef_mode = 0
+        self.mode = 0
         
         self.drive = drive
 
@@ -177,33 +113,21 @@ class Synthesizer():
         self.k_lfo = 0
         self.lfo_phase = 0
 
-        self.delay_echo = delay_echo
-        self.delay_volume = delay_volume
-        self.delay_samples = int(delay_echo * sample_rate)
-        self.delayed = np.full(delay_max * sample_rate * 2, 0, dtype = float)
-        self.last_delayed = np.full(delay_max * sample_rate * 2, 0, dtype = float)
-        self.delay_feedback = delay_feedback
-        self.delay_max = delay_max
-        self.delay_read = self.delay_samples
-        self.delay_write = 0
+        self.delayer = cc.Delayer(*cfg.delayer.values(), sample_rate)
+        # self.delay_params = delay_params
 
-
-                
         self.dB_koef = 10**(self.dB_step/20)
                         
                 
         
     def Change_effect(self):
-        self.ef_mode += 1    
+        self.mode += 1    
         
     def Change_play(self):
         self.Play = 1 - self.Play
                 
     def Wave_change(self):
         self.wave += 1
-
-    def Mode_change(self):
-        self.mode += 1
 
     def Wave_shaper(self, curr_phase):
         shapes = [      
@@ -266,10 +190,12 @@ class Synthesizer():
                 
     def LPF(self, track, curr_lpf):        
         
-        track.curr_signal[0] = track.last_signal[-1] + curr_lpf[0] * (track.curr_signal[0] - track.last_signal[-1])
-        for i in range(1, len(track.curr_signal)):
-            track.curr_signal[i] = track.curr_signal[i-1] + curr_lpf[i-1] * (track.curr_signal[i] - track.curr_signal[i-1])
+        track.curr_signal = np.asarray(cc.LPF(track.curr_signal,
+               track.last_signal[-1],
+               curr_lpf), dtype = float)
         return track.curr_signal
+        
+
         
     def LFO(self, frames):
         lfo_curr_d_phase = np.full(frames, 2*np.pi*self.f_lfo/self.sample_rate)
@@ -296,41 +222,25 @@ class Synthesizer():
 
 
     def Delay(self, signals, frames):
-        self.delay_read = (self.delay_write + self.delay_samples) % self.delay_samples
-        # print(self.delay_write, self.delay_read, self.delay_read - self.delay_write, self.delay_samples)
-        for i in range(frames):
-            self.delay_read = (self.delay_read % self.delay_samples)
-            self.delay_write = (self.delay_write % self.delay_samples)
-            signals[i] += self.delayed[self.delay_read] 
-            self.delayed[self.delay_write] = signals[i] * self.delay_feedback
-            self.delay_read  += 1
-            self.delay_write += 1
-            
-        return signals * self.delay_volume
+        
+        return np.asarray(self.delayer.Delay(signals, frames), dtype = float)
 
-    
-    
     def Up_delay(self):
-        if self.delay_echo + 0.2 <= 2:
-            self.delay_echo  += 0.2
-            self.delay_samples = int(self.delay_echo * self.sample_rate)
+        self.delayer.Up_delay()
 
     def Down_delay(self):
-        if self.delay_echo - 0.2 > 0 :
-            self.delay_echo  -= 0.2
-            self.delay_samples = int(self.delay_echo * self.sample_rate)
+        self.delayer.Down_delay()
         
       
         
     def Effect_Handler(self, signals, frames):
-        if self.ef_mode % 3 == 0:
+        if self.mode % 6 in [0, 3, 4, 5]:
             return signals
         
-        if self.ef_mode % 3 == 1:
+        if self.mode % 6 == 1:
             return self.Distortion(signals)
         
-        if self.ef_mode % 3 == 2:
-            print(self.delay_echo)
+        if self.mode % 6 == 2:
             return self.Delay(signals, frames)
 
         
@@ -345,7 +255,6 @@ class Synthesizer():
             'up': self.Up_amp,
             'down': self.Down_amp,
             'alt': self.Wave_change,
-            'shift': self.Mode_change,
             'space': self.Change_play,
             'v': self.Up_drive,
             'c': self.Down_drive,
@@ -356,7 +265,7 @@ class Synthesizer():
         
         def kb_handler(event):
             if event.event_type == 'down': 
-                if event.name not in note_pad:
+                if event.name not in cfg.note_pad:
                     kb_router.get(event.name)()
                     return
                 
@@ -366,7 +275,7 @@ class Synthesizer():
                 note_track[event.name].Is_Pressed = 1
                 
             elif event.event_type == 'up':
-                if event.name not in note_pad:
+                if event.name not in cfg.note_pad:
                     return
 
                 note_track[event.name].Is_Pressed = 0
@@ -421,11 +330,11 @@ class Synthesizer():
                     
                     #COUNTIN FREQ, PHASE AND LPF
                     
-                        curr_freq = np.geomspace(track.freq, target_freq, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 4 == 3))
+                        curr_freq = np.geomspace(track.freq, target_freq, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 6 == 3))
                         curr_d_phase = 2*np.pi*curr_freq/self.sample_rate
                         curr_phase = track.phase + np.cumsum(curr_d_phase) - curr_d_phase
                         
-                        curr_lpf = np.linspace(self.lpf, target_lpf, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 4 == 2))
+                        curr_lpf = np.linspace(self.lpf, target_lpf, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 6 == 4))
 
                     #CHECKIN ENV LIMITS
                     
@@ -462,7 +371,7 @@ class Synthesizer():
 
         #COUNTIN THEN UPDATIN AMP AND FINNALY PACKIN IT
             
-            curr_amp = np.linspace(self.amp, target_amp, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 4 == 1))
+            curr_amp = np.linspace(self.amp, target_amp, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 6 == 5))
             self.amp = target_amp
 
             outdata[:, 0] = curr_amp * self.Effect_Handler(signals, frames)
@@ -482,21 +391,9 @@ class Synthesizer():
             kb.hook(kb_handler)
             kb.wait('esc')
 
+  
 
-
-Syn = Synthesizer(0.1,
-                1,
-                44100,
-                adsr_phases_params,
-                0.1,
-                0.5,
-                5,
-                0.6,
-                0.7,
-                1,
-                0.5,
-                2,
-                  )        
+Syn = Synthesizer(**cfg.synthesizer)
 
 Syn.Sound(tracks)
 

@@ -1,0 +1,10 @@
+
+__pycache__/
+*.py[cod]
+
+cfgg.json
+
+build/
+*.pyd
+*.obj
+*.o
