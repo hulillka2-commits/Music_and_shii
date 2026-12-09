@@ -1,0 +1,44 @@
+{
+    "synthesizer": {
+        "amp": 0.11220184543019633,
+        "dB_step": 1,
+        "sample_rate": 44100,
+        "adsr_phases": {
+            "calm": {
+                "aim": 0,
+                "time": 1,
+                "vector": 1
+            },
+            "attack": {
+                "aim": 1,
+                "time": 0.05,
+                "vector": 1
+            },
+            "decay": {
+                "aim": 0.3,
+                "time": 0.03,
+                "vector": -1
+            },
+            "sustain": {
+                "aim": 0.3,
+                "time": 1,
+                "vector": 1
+            },
+            "release": {
+                "aim": 0,
+                "time": 0.4,
+                "vector": -1
+            }
+        },
+        "lpf": 0.1,
+        "d_lfo": 0.5,
+        "f_lfo": 5,
+        "drive": 0.6
+    },
+    "delayer": {
+        "delay_echo": 0.7,
+        "delay_volume": 1,
+        "delay_feedback": 0.5,
+        "delay_max": 2
+    }
+}

@@ -35,52 +35,69 @@ note_pad = {
 
 # calm and sustain phases dgaf about time or vector (consts)
 
-adsr_phases_params = {
-    'calm': {
-        'aim': 0,
-        'time': 1,
-        'vector': 1,
-            },
-    'attack': {
-        'aim': 1,
-        'time': 0.05,
-        'vector': 1,
-            },
-    'decay': {
-        'aim': 0.3,
-        'time': 0.05,
-        'vector': -1,
-            },
-    'sustain': {
-        'aim': 0.3,
-        'time': 1,
-        'vector': 1,
-            },
-    'release': {
-        'aim': 0,
-        'time': 0.7,
-        'vector': -1,
-            },
-    }
+# adsr_phases_params = {
+#     'calm': {
+#         'aim': 0,
+#         'time': 1,
+#         'vector': 1,
+#             },
+#     'attack': {
+#         'aim': 1,
+#         'time': 0.05,
+#         'vector': 1,
+#             },
+#     'decay': {
+#         'aim': 0.3,
+#         'time': 0.05,
+#         'vector': -1,
+#             },
+#     'sustain': {
+#         'aim': 0.3,
+#         'time': 1,
+#         'vector': 1,
+#             },
+#     'release': {
+#         'aim': 0,
+#         'time': 0.7,
+#         'vector': -1,
+#             },
+#     }
 
 
 
-delayer = {
-    'delay_echo': 0.7,
-    'delay_volume': 1,
-    'delay_feedback': 0.5,
-    'delay_max': 2,  
+kb_handler = {
+    'right': "Up_lpf",
+    'left': "Down_lpf",
+    'up': "Up_amp",
+    'down': "Down_amp",
+    'alt': "Wave_change",
+    'space': "Change_play",
+    'v': "Up_drive",
+    'c': "Down_drive",
+    'b': "Change_effect",
+    'm': "Up_delay",
+    'n': "Down_delay",
 }
 
-synthesizer = {
-    'amp': 0.1,
-    'dB_step': 1,
-    'sample_rate': 44100,
-    'adsr_phases': adsr_phases_params,
-    'lpf': 0.1,
-    'd_lfo': 0.5,
-    'f_lfo': 5,
-    'drive': 0.6,
+
+
+# delayer = {
+#     'delay_echo': 0.7,
+#     'delay_volume': 1,
+#     'delay_feedback': 0.5,
+#     'delay_max': 2,  
+# }
+
+# synthesizer = {
+#     'amp': 0.1,
+#     'dB_step': 1,
+#     'sample_rate': 44100,
+#     'adsr_phases': adsr_phases_params,
+#     'lpf': 0.1,
+#     'd_lfo': 0.5,
+#     'f_lfo': 5,
+#     'drive': 0.6,
     
-    # 'delay_params': delayer,
-}
+#     # 'delay_params': delayer,
+# }
+

@@ -5,15 +5,34 @@ import numpy as np
 import sounddevice as sd
 import keyboard as kb
 import time as t
+import json
+
+
+
+import gui
+
+
+
 import config as cfg
 
-import cycles as cc
+import cycles as cc # my cpp import for faster calculatin shii(builded in 'setup')
 
-from matplotlib import pyplot as plt #FOR LOGSHII
+from matplotlib import pyplot as plt # FOR LOGSHII
 
 
 
-#ALL THE LOGIC AND FUNCS
+# ALL THE LOGIC AND FUNCS
+
+def timer(func):
+    def count(*args):
+        start = t.perf_counter()
+        func(*args)
+        end = t.perf_counter()
+        print((end-start)*1000)
+    return count
+        
+
+
 class Note:
     def __init__(
         self, 
@@ -91,17 +110,19 @@ class Synthesizer():
         f_lfo,
         drive,
         
-        # delay_params,
         ):
 
         self.amp = amp
         self.aim_amp = amp
         self.dB_step = dB_step
+        self.sample_rate = sample_rate
+        self.adsr_phases = adsr_phases
+        
+        self.dB_koef = 10**(self.dB_step/20)
+
         self.lpf = lpf
         self.aim_lpf = lpf
-        self.sample_rate = sample_rate
         self.wave = 0
-        self.adsr_phases = adsr_phases
         self.Play = 1
         
         self.mode = 0
@@ -113,8 +134,7 @@ class Synthesizer():
         self.k_lfo = 0
         self.lfo_phase = 0
 
-        self.delayer = cc.Delayer(*cfg.delayer.values(), sample_rate)
-        # self.delay_params = delay_params
+        # self.delayer = cc.Delayer(*cfg.delayer.values(), sample_rate)
 
         self.dB_koef = 10**(self.dB_step/20)
                         
@@ -153,8 +173,8 @@ class Synthesizer():
     def Down_amp(self):
         if self.aim_amp / self.dB_koef > 0.001:
             self.aim_amp /= self.dB_koef
-        
-
+            
+            
         
     def ADSR(self, module):
 
@@ -186,12 +206,13 @@ class Synthesizer():
                 module.env = 0
                 module.last_env = 0
                 
-    #LPF formula - curr_exit = last_exit + k * (curr_enter - last_exit)
+    # LPF formula - curr_exit = last_exit + k * (curr_enter - last_exit)
                 
     def LPF(self, track, curr_lpf):        
         
-        track.curr_signal = np.asarray(cc.LPF(track.curr_signal,
-               track.last_signal[-1],
+        track.curr_signal = np.asarray(
+            cc.LPF(track.curr_signal,
+                track.last_signal[-1],
                curr_lpf), dtype = float)
         return track.curr_signal
         
@@ -242,9 +263,25 @@ class Synthesizer():
         
         if self.mode % 6 == 2:
             return self.Delay(signals, frames)
+        
+        
+        
+    def set_lpf(self, val):
+        if val * self.dB_koef < 1:
+            self.aim_lpf = val * self.dB_koef
+            
+        if val / self.dB_koef > 0.005:
+            self.aim_lpf = val / self.dB_koef
+            
+    def set_amp(self, val):
+        if val / self.dB_koef < 1:
+            self.aim_amp = val * self.dB_koef
+        
+        if val / self.dB_koef > 0.001:
+            self.aim_amp = val / self.dB_koef
+            
+        
 
-        
-        
     def Sound(self, tracks):
         
         kb_router = {
@@ -266,7 +303,12 @@ class Synthesizer():
         def kb_handler(event):
             if event.event_type == 'down': 
                 if event.name not in cfg.note_pad:
-                    kb_router.get(event.name)()
+                    
+                    try:
+                        kb_router.get(event.name)()
+                    except TypeError:
+                        pass
+                    
                     return
                 
                 tracks.add(note_track[event.name])
@@ -283,14 +325,12 @@ class Synthesizer():
                 note_track[event.name].adsr = 'release'
 
 
-        
+        # @timer # COUNTIN TIME
         def buf_Phase_callback(outdata, frames, time, status):
-            
-            # start = t.perf_counter()
-            
+                        
             signals = np.zeros((frames, ))
 
-        #CHECKIN IF ITS ON
+        # CHECKIN IF ITS ON
 
             if self.Play:
                 target_amp = self.aim_amp
@@ -304,14 +344,14 @@ class Synthesizer():
                     
                         target_freq = track.aim_freq
                         
-                    #DEALIN WITH ADSR(COUNTIN ENV)
+                    # DEALIN WITH ADSR(COUNTIN ENV)
                     
                         self.ADSR(track)
                         block_count = self.adsr_phases[track.adsr]['time'] / ((frames/self.sample_rate))
                         delta_env = (track.aim_env - track.last_env) / block_count
                         curr_env = np.linspace(track.env, (track.env + delta_env), frames, endpoint = False)
 
-                    #LOGS
+                    # LOGS
                     
                         def otladka():
                             print(f'\n')
@@ -328,7 +368,7 @@ class Synthesizer():
                         # otladka()
                     
                     
-                    #COUNTIN FREQ, PHASE AND LPF
+                    # COUNTIN FREQ, PHASE AND LPF
                     
                         curr_freq = np.geomspace(track.freq, target_freq, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 6 == 3))
                         curr_d_phase = 2*np.pi*curr_freq/self.sample_rate
@@ -336,7 +376,7 @@ class Synthesizer():
                         
                         curr_lpf = np.linspace(self.lpf, target_lpf, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 6 == 4))
 
-                    #CHECKIN ENV LIMITS
+                    # CHECKIN ENV LIMITS
                     
                         if track.env + delta_env <= 2 and track.env + delta_env >= -1:
                         # if (self.adsr_phases[track.adsr]['vector'])*(track.env + delta_env) < (self.adsr_phases[track.adsr]['vector'])*(track.aim_env):
@@ -345,14 +385,14 @@ class Synthesizer():
                         # else:
                         #     track.env += (track.aim_env - (track.env + delta_env))
                     
-                    #UPDATE PHASE, FREQ AND LPF
+                    # UPDATE PHASE, FREQ AND LPF
                     
                         track.phase = (track.phase + np.cumsum(curr_d_phase)[-1])%(2*np.pi)
                         track.freq = target_freq
 
                         self.lpf = target_lpf       
                         
-                    #FINALLY CREATIN ONE AND SUMMIN IT(POLYPHONY)
+                    # FINALLY CREATIN ONE AND SUMMIN IT(POLYPHONY)
                     
                         track.curr_signal = self.Wave_shaper(curr_phase)
                         track.curr_signal = self.LPF(track, curr_lpf)
@@ -360,7 +400,7 @@ class Synthesizer():
                         signals += curr_env*track.curr_signal
                         track.last_signal = track.curr_signal                    
                     
-        #IF PAUSE OR SOME
+        # IF PAUSE OR SOME
             
             else:
                 delta_env = 0
@@ -369,7 +409,7 @@ class Synthesizer():
                 self.lfo_phase = 0
                 lfo_wave = 0
 
-        #COUNTIN THEN UPDATIN AMP AND FINNALY PACKIN IT
+        # COUNTIN THEN UPDATIN AMP AND FINNALY PACKIN IT
             
             curr_amp = np.linspace(self.amp, target_amp, frames, endpoint = False) * (1 + self.d_lfo * lfo_wave * (self.mode % 6 == 5))
             self.amp = target_amp
@@ -377,23 +417,82 @@ class Synthesizer():
             outdata[:, 0] = curr_amp * self.Effect_Handler(signals, frames)
 
 
-            # end = t.perf_counter()
-            # print((end-start)*1000)
 
-
-
-    #PLAYIN AND SHII
+    # PLAYIN AND SHII
 
         with sd.OutputStream(blocksize = 256,
                             samplerate = self.sample_rate,
                             channels = 1,
                             callback = buf_Phase_callback):
             kb.hook(kb_handler)
-            kb.wait('esc')
+            Ui.mainloop()
 
-  
+            # kb.wait('esc')
 
-Syn = Synthesizer(**cfg.synthesizer)
+
+
+    def Cfg_Upd(self, name):
+        new_cfg = {
+            'amp': self.amp,
+            'dB_step': self.dB_step,
+            'sample_rate': self.sample_rate,
+            'adsr_phases': self.adsr_phases,
+            'lpf': self.lpf,
+            'd_lfo': self.d_lfo,
+            'f_lfo': self.f_lfo,
+            'drive': self.drive,
+        }
+        
+        with open(name, 'r', encoding = 'utf-8') as f:
+            cfg = json.load(f)
+            cfg['synthesizer'] = new_cfg
+            
+        
+        with open(name, 'w', encoding = 'utf-8') as f:
+            json.dump(cfg, f, indent = 4)
+           
+           
+           
+    def Cfg_Save(self):
+        
+        name = 'cfgs/' + input() + '.json'
+        
+        cfg = {
+            'amp': self.amp,
+            'dB_step': self.dB_step,
+            'sample_rate': self.sample_rate,
+            'adsr_phases': self.adsr_phases,
+            'lpf': self.lpf,
+            'd_lfo': self.d_lfo,
+            'f_lfo': self.f_lfo,
+            'drive': self.drive,
+        }
+        
+        cfg_d = {
+            f'delay_echo': self.delayer.delay_echo,
+            f'delay_volume': self.delayer.delay_volume,
+            f'delay_feedback': self.delayer.delay_feedback,
+            f'delay_max': self.delayer.delay_max,
+        }
+        
+        new_cfg = {'synthesizer': cfg,
+                   'delayer': cfg_d,}
+        
+        print("Name - ", name)
+        
+        with open(name, 'w', encoding = 'utf-8') as f:
+            json.dump(new_cfg, f, indent = 4)
+            print('SAVED')
+            
+        
+           
+with open('MUSIC_AND_SHII/cfgs/cfgg.json') as f:
+        cnfg = json.load(f) 
+        Syn = Synthesizer(**cnfg['synthesizer'])
+        Syn.delayer = cc.Delayer(*cnfg['delayer'].values(), Syn.sample_rate)
+        
+        Ui = gui.UI(Syn)
+
+# Syn = Synthesizer(**cfg.synthesizer)
 
 Syn.Sound(tracks)
-
